@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Виджет Расписания</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  
+  body {
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    background: #8fa5b5; /* Фон для контраста */
+    padding: 20px;
+  }
+
+  /* Сам виджет */
+  .widget {
+    background: #050505;
+    border-radius: 28px;
+    width: 100%;
+    max-width: 380px;
+    height: 190px;
+    display: flex;
+    padding: 20px;
+    position: relative;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+    border: 1px solid #222;
+    overflow: hidden;
+  }
+
+  /* Декоративные вырезы */
+  .widget::before {
+    content: ''; position: absolute; top: -10px; left: -10px;
+    width: 30px; height: 30px; background: #8fa5b5;
+    border-radius: 50%; box-shadow: 5px 5px 0 0 #050505;
+  }
+  .widget::after {
+    content: ''; position: absolute; bottom: -10px; right: -10px;
+    width: 30px; height: 30px; background: #8fa5b5;
+    border-radius: 50%; box-shadow: -5px -5px 0 0 #050505;
+  }
+
+  /* ЛЕВАЯ ЧАСТЬ */
+  .left-panel {
+    width: 55%;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding-right: 10px;
+  }
+  .header-info {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.5px;
+  }
+  .lesson-num { color: #ff2b56; text-transform: uppercase; }
+
+  .main-lesson {
+    display: flex; align-items: center;
+    margin-top: -5px;
+  }
+  .main-lesson .name {
+    font-size: 22px; font-weight: 700; color: #fff; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .footer-info {
+    display: flex; align-items: center; gap: 12px;
+  }
+  
+  /* Круглый прогресс-бар */
+  .progress-ring {
+    width: 44px; height: 44px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .progress-ring svg { position: absolute; top: 0; left: 0; transform: rotate(-90deg); }
+  .progress-ring circle { fill: none; stroke-width: 4; }
+  .progress-ring .bg { stroke: #2a2a2a; }
+  .progress-ring .fill { stroke: #ff2b56; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  .progress-ring .text { font-size: 14px; font-weight: 700; color: #fff; z-index: 1; }
+
+  .next-lesson {
+    font-size: 11px; color: #888; line-height: 1.3;
+  }
+  .next-lesson .next-title { font-size: 10px; opacity: 0.8; }
+  .next-lesson .next-name { 
+    font-size: 13px; font-weight: 600; color: #fff; 
+  }
+
+  /* ПРАВАЯ ЧАСТЬ */
+  .right-panel {
+    width: 45%;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .schedule-list {
+    list-style: none; font-size: 12px; font-weight: 500; color: #666; line-height: 1.65;
+  }
+  .schedule-list li { 
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .schedule-list li.active {
+    color: #ff2b56; font-weight: 700; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+
+<div class="widget">
+  <!-- Левая колонка -->
+  <div class="left-panel">
+    <div class="header-info">
+      <span class="lesson-num" id="lesson-number">УРОК 4</span>
+    </div>
+    
+    <div class="main-lesson">
+      <span class="name" id="main-name">Лит-ра</span>
+    </div>
+
+    <div class="footer-info">
+      <div class="progress-ring">
+        <svg width="44" height="44">
+          <circle class="bg" cx="22" cy="22" r="20"></circle>
+          <circle class="fill" cx="22" cy="22" r="20" id="progress-circle" stroke-dasharray="125.6" stroke-dashoffset="125.6"></circle>
+        </svg>
+        <span class="text" id="minutes-left">0</span>
+      </div>
+      <div class="next-lesson">
+        <div class="next-title">Далее:</div>
+        <div class="next-name" id="next-name-text">История</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Правая колонка -->
+  <div class="right-panel">
+    <ul class="schedule-list" id="schedule-list">
+      <!-- Сюда JS будет вставлять список -->
+    </ul>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 1. НАСТРОЙКА СОКРАЩЕНИЙ
+// ==========================================
+const SUBJECT_NAMES = {
+  "Литература": "Лит-ра",
+  "Физкультура": "Физ-ра",
+  "Вероятность и статистика": "ТВИС",
+  "Разговоры о важном": "РОВ",
+  "Обществознание": "Общество",
+  "Английский язык": "Английский",
+  "Русский язык": "Русский",
+  "Основы безопасности и защиты Родины": "ОБЗР"
+};
+
+// Расписание с полными названиями
+const schedule = {
+  1: [ // Понедельник
+    { start:"09:30", end:"10:15", name:"Биология" },
+    { start:"10:30", end:"11:15", name:"Геометрия" },
+    { start:"11:35", end:"12:20", name:"Русский язык" },
+    { start:"12:35", end:"13:20", name:"Алгебра" },
+    { start:"13:40", end:"14:25", name:"История" },
+    { start:"14:45", end:"15:30", name:"Физика" }
+  ],
+  2: [ // Вторник
+    { start:"08:30", end:"09:15", name:"Литература" },
+    { start:"09:30", end:"10:15", name:"Основы безопасности и защиты Родины" },
+    { start:"10:30", end:"11:15", name:"Вероятность и статистика" },
+    { start:"11:35", end:"12:20", name:"Алгебра" },
+    { start:"12:35", end:"13:20", name:"Английский язык" },
+    { start:"13:40", end:"14:25", name:"Физика" },
+    { start:"14:45", end:"15:30", name:"Химия" }
+  ],
+  3: [ // Среда
+    { start:"08:30", end:"09:15", name:"Литература" },
+    { start:"09:30", end:"10:15", name:"Геометрия" },
+    { start:"10:30", end:"11:15", name:"Алгебра" },
+    { start:"11:35", end:"12:20", name:"Русский язык" },
+    { start:"12:35", end:"13:20", name:"Русский язык" },
+    { start:"13:40", end:"14:25", name:"География" }
+  ],
+  4: [ // Четверг
+    { start:"08:30", end:"09:15", name:"История" },
+    { start:"09:30", end:"10:15", name:"Литература" },
+    { start:"10:30", end:"11:15", name:"Химия" },
+    { start:"11:35", end:"12:20", name:"Физика" },
+    { start:"12:35", end:"13:20", name:"Алгебра" },
+    { start:"13:40", end:"14:25", name:"Труд (технология)" },
+    { start:"14:45", end:"15:30", name:"Биология" }
+  ],
+  5: [ // Пятница
+    { start:"08:30", end:"09:15", name:"Обществознание" },
+    { start:"09:30", end:"10:15", name:"Физкультура" },
+    { start:"10:30", end:"11:15", name:"Английский язык" },
+    { start:"11:35", end:"12:20", name:"Информатика" },
+    { start:"12:35", end:"13:20", name:"Геометрия" },
+    { start:"13:40", end:"14:25", name:"Физика" },
+    { start:"14:45", end:"15:30", name:"География" }
+  ]
+};
+
+// ==========================================
+// 2. ЛОГИКА РАБОТЫ
+// ==========================================
+
+function toMin(t){ const [h,m]=t.split(":").map(Number); return h*60+m; }
+function nowMin(){ const d=new Date(); return d.getHours()*60+d.getMinutes()+d.getSeconds()/60; }
+
+function updateWidget() {
+  const now = new Date();
+  const dayIdx = now.getDay(); 
+  const lessons = schedule[dayIdx] || []; 
+  const nowM = nowMin();
+
+  const listEl = document.getElementById('schedule-list');
+  const lessonNumEl = document.getElementById('lesson-number');
+  const mainNameEl = document.getElementById('main-name');
+  const minutesLeftEl = document.getElementById('minutes-left');
+  const progressCircle = document.getElementById('progress-circle');
+  const nextNameTextEl = document.getElementById('next-name-text');
+
+  if (lessons.length === 0) {
+    lessonNumEl.textContent = "ВЫХОДНОЙ";
+    lessonNumEl.style.color = "#888";
+    mainNameEl.textContent = "Отдых 🎉"; // <--- Добавили хлопушку сюда
+    minutesLeftEl.textContent = "-";
+    progressCircle.style.strokeDashoffset = "125.6";
+    nextNameTextEl.textContent = "Нет уроков";
+    listEl.innerHTML = "<li style='color:#666; font-size:12px;'>Сегодня уроков нет</li>";
+    return;
+  }
+
+  let currentIdx = -1;
+  for (let i=0; i<lessons.length; i++) {
+    if (nowM >= toMin(lessons[i].start) && nowM < toMin(lessons[i].end)) {
+      currentIdx = i; break;
+    }
+  }
+
+  let listHTML = "";
+  lessons.forEach((lesson, i) => {
+    const shortName = SUBJECT_NAMES[lesson.name] || lesson.name;
+    const isCurrent = (i === currentIdx);
+    listHTML += `<li class="${isCurrent ? 'active' : ''}">
+      ${i+1}. ${shortName}
+    </li>`;
+  });
+  listEl.innerHTML = listHTML;
+
+  if (currentIdx >= 0) {
+    const cur = lessons[currentIdx];
+    const s = toMin(cur.start), e = toMin(cur.end);
+    const passed = nowM - s, total = e - s;
+    const remainingMin = Math.ceil(e - nowM);
+
+    lessonNumEl.textContent = `УРОК ${currentIdx+1}`;
+    lessonNumEl.style.color = "#ff2b56";
+    mainNameEl.textContent = SUBJECT_NAMES[cur.name] || cur.name;
+
+    const circumference = 125.6; 
+    const offset = circumference - (passed / total) * circumference;
+    progressCircle.style.strokeDashoffset = offset;
+    minutesLeftEl.textContent = remainingMin;
+
+    const next = lessons[currentIdx + 1];
+    if (next) {
+      nextNameTextEl.textContent = SUBJECT_NAMES[next.name] || next.name;
+    } else {
+      nextNameTextEl.textContent = "Конец уроков";
+    }
+  } else {
+    lessonNumEl.textContent = "ПЕРЕМЕНА";
+    lessonNumEl.style.color = "#888";
+    mainNameEl.textContent = "Отдых 🎉"; // <--- Добавили хлопушку сюда (перемена)
+    
+    const next = lessons.find(l => toMin(l.start) > nowM);
+    if (next) {
+      const untilNext = Math.ceil(toMin(next.start) - nowM);
+      minutesLeftEl.textContent = untilNext;
+      progressCircle.style.strokeDashoffset = "125.6"; 
+      nextNameTextEl.textContent = SUBJECT_NAMES[next.name] || next.name;
+    } else {
+      minutesLeftEl.textContent = "-";
+      progressCircle.style.strokeDashoffset = "125.6";
+      nextNameTextEl.textContent = "Свобода! 🎉"; // <--- И сюда, когда уроки закончились
+    }
+  }
+}
+
+updateWidget();
+setInterval(updateWidget, 1000);
+</script>
+</body>
+</html>
